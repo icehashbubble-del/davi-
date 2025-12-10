@@ -1,0 +1,14 @@
+Commit inicial do aplicativo gerador de desenhos bíblicos.
+
+Inclui:
+- Estrutura do projeto (server + client)
+- Backend Express com endpoint /api/images para listagem de imagens e serving de assets
+- Frontend em React (Vite) com busca, visualização, download e botão de impressão
+- Scripts de desenvolvimento e build (concurrently para dev local)
+- Exemplo de package.json (raiz e client)
+- Instruções no README para adicionar imagens em /public/assets
+- Estilo base com Tailwind placeholders (index.css)
+- Comentários com próximos passos (painel admin, geração via API, CDN, export PDF)
+
+Objetivo:
+Prover um starter app funcional que permite listar, buscar, visualizar, baixar e imprimir desenhos bíblicos.
