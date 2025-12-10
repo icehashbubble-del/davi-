@@ -1,0 +1,226 @@
+// README.md
+// Biblical Drawings Generator - Starter App
+// --------------------------------------------------
+// Este repositório é um ponto de partida para um aplicativo que lista, busca,
+// visualiza, faz download e (futuramente) gera desenhos bíblicos de alta qualidade.
+// Está preparado para ser usado com um backend simples (Express) e frontend em React (Vite).
+// Instruções rápidas:
+// 1. Coloque seus desenhos em /public/assets (PNG/JPG/SVG)
+// 2. `npm install` na pasta raiz (tem package.json abaixo)
+// 3. `npm run dev` para rodar frontend + backend (concurrently já configurado)
+
+
+// package.json
+{
+  "name": "biblical-drawings-generator",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "node server/index.js",
+    "dev:client": "cd client && npm run dev",
+    "build": "cd client && npm run build && cd .. && node server/index.js",
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "concurrently": "^7.6.0",
+    "cors": "^2.8.5",
+    "body-parser": "^1.20.2"
+  }
+}
+
+
+// server/index.js
+// Simple Express backend to list images from public/assets and serve metadata
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const cors = require('cors');
+const app = express();
+const PORT = process.env.PORT || 3001;
+app.use(cors());
+app.use(express.json());
+
+const ASSETS_DIR = path.join(__dirname, '..', 'public', 'assets');
+
+// Ensure assets dir exists
+if (!fs.existsSync(ASSETS_DIR)) {
+  fs.mkdirSync(ASSETS_DIR, { recursive: true });
+}
+
+// Endpoint: list images with simple metadata (name, filename, tags)
+app.get('/api/images', (req, res) => {
+  const q = (req.query.q || '').toLowerCase();
+  const files = fs.readdirSync(ASSETS_DIR).filter(f => /\.(png|jpe?g|svg)$/i.test(f));
+  const images = files.map(filename => {
+    // metadata inference (filename conventions: david_1_tag1-tag2.jpg)
+    const name = path.parse(filename).name.replace(/_/g, ' ');
+    const tags = (path.parse(filename).name.split('_')[1] || '').split('-').filter(Boolean);
+    return { name: name, filename, url: `/assets/${filename}`, tags };
+  }).filter(img => {
+    if (!q) return true;
+    return img.name.toLowerCase().includes(q) || img.tags.join(' ').toLowerCase().includes(q);
+  });
+  res.json(images);
+});
+
+// Serve static assets and client build
+app.use('/assets', express.static(ASSETS_DIR));
+app.use(express.static(path.join(__dirname, '..', 'client', 'dist')));
+
+// Fallback to index.html for client-side routing
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'client', 'dist', 'index.html'));
+});
+
+app.listen(PORT, () => console.log(`Server listening on ${PORT}`));
+
+
+// client/package.json
+{
+  "name": "client",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 5174"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "axios": "^1.4.0",
+    "react-router-dom": "^6.14.1"
+  },
+  "devDependencies": {
+    "vite": "^5.0.0"
+  }
+}
+
+
+// client/src/main.jsx
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import App from './App'
+import './index.css'
+
+createRoot(document.getElementById('root')).render(<App />)
+
+
+// client/src/App.jsx
+import React, { useEffect, useState } from 'react'
+import axios from 'axios'
+
+export default function App(){
+  const [images, setImages] = useState([])
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState(null)
+  const [loading, setLoading] = useState(false)
+
+  const fetchImages = async (q='') => {
+    setLoading(true)
+    try{
+      const res = await axios.get(`/api/images?q=${encodeURIComponent(q)}`)
+      setImages(res.data)
+    }catch(err){
+      console.error(err)
+    }finally{ setLoading(false) }
+  }
+
+  useEffect(()=>{ fetchImages() }, [])
+
+  const onSearch = (e) => {
+    e.preventDefault()
+    fetchImages(query)
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6">
+      <header className="max-w-4xl mx-auto">
+        <h1 className="text-3xl font-bold">Biblioteca Ilustrada Bíblica</h1>
+        <p className="text-sm mt-1 text-gray-600">Busque por personagens, histórias ou temas (ex: "Jonas", "Adão e Eva")</p>
+      </header>
+
+      <main className="max-w-4xl mx-auto mt-6">
+        <form onSubmit={onSearch} className="flex gap-2">
+          <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Pesquisar..." className="flex-1 p-3 rounded border" />
+          <button className="px-4 py-2 bg-indigo-600 text-white rounded">Buscar</button>
+        </form>
+
+        <section className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
+          {loading && <div>Carregando...</div>}
+          {!loading && images.map(img => (
+            <div key={img.filename} className="bg-white p-2 rounded shadow-sm">
+              <img src={img.url} alt={img.name} className="w-full h-40 object-cover rounded cursor-pointer" onClick={()=>setSelected(img)} />
+              <div className="mt-2 text-sm font-medium">{img.name}</div>
+            </div>
+          ))}
+        </section>
+
+        {selected && (
+          <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4">
+            <div className="bg-white max-w-3xl w-full rounded p-4">
+              <div className="flex justify-between items-start">
+                <h2 className="text-xl font-bold">{selected.name}</h2>
+                <button onClick={()=>setSelected(null)} className="text-gray-500">Fechar</button>
+              </div>
+              <div className="mt-4 grid md:grid-cols-2 gap-4">
+                <img src={selected.url} alt={selected.name} className="w-full rounded max-h-[60vh] object-contain" />
+                <div>
+                  <p className="text-sm text-gray-700">Resumo da história e referências bíblicas podem ser adicionadas aqui manualmente no painel de conteúdo.</p>
+
+                  <div className="mt-4 flex gap-2">
+                    <a href={selected.url} download={selected.filename} className="px-4 py-2 bg-green-600 text-white rounded">Baixar</a>
+                    <button onClick={()=>window.print()} className="px-4 py-2 border rounded">Imprimir</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+      </main>
+    </div>
+  )
+}
+
+
+// client/index.html
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Biblioteca Ilustrada Bíblica</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
+
+
+// client/src/index.css
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Simple defaults - you can customize */
+body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue'; }
+
+
+// Nota: Como estágio inicial, coloque seus desenhos em /public/assets.
+// Nomeie os arquivos com padrão: personagem_descricao-tags.jpg
+// Ex: david_goliath-hero-king.jpg  -> name: "david goliath" tags: ["hero","king"]
+
+
+// Próximos passos sugeridos (não inclusos no código acima):
+// - Painel admin para upload e edição de metadados
+// - Integração com serviço de geração de imagens (ex: APIs de geração de imagem) para criar desenhos dinâmicos
+// - Sistema de cache e CDN para entrega rápida de imagens
+// - Pagamento/assinatura para conteúdos premium
+// - Exportar imagens em PDF para impressão em alta qualidade
+
+
+// FIM DO ARQUIVO
